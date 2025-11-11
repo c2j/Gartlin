@@ -30,6 +30,12 @@ from .runner import PerformanceRunner
     help='采样间隔（秒，默认2）'
 )
 @click.option(
+    '-t', '--timeout',
+    type=int,
+    default=30,
+    help='页面加载超时时间（秒，默认30）'
+)
+@click.option(
     '--headless/--no-headless',
     default=True,
     help='无头模式运行（默认True）'
@@ -56,7 +62,7 @@ from .runner import PerformanceRunner
     is_flag=True,
     help='详细日志输出'
 )
-def cli(vusers, duration, url, sampling_interval, headless, output, output_file, trace, verbose):
+def cli(vusers, duration, url, sampling_interval, timeout, headless, output, output_file, trace, verbose):
     """Playwright 前端性能测试工具
 
     示例:
@@ -75,6 +81,10 @@ def cli(vusers, duration, url, sampling_interval, headless, output, output_file,
 
     if not (1 <= sampling_interval <= 60):
         click.echo("错误: 采样间隔必须在 1-60 秒之间", err=True)
+        sys.exit(1)
+
+    if not (5 <= timeout <= 120):
+        click.echo("错误: 超时时间必须在 5-120 秒之间", err=True)
         sys.exit(1)
 
     if not url.startswith(('http://', 'https://')):
@@ -98,6 +108,7 @@ def cli(vusers, duration, url, sampling_interval, headless, output, output_file,
     click.echo(f"虚拟用户: {vusers}")
     click.echo(f"测试时长: {duration} 秒")
     click.echo(f"采样间隔: {sampling_interval} 秒")
+    click.echo(f"超时时间: {timeout} 秒")
     click.echo(f"输出格式: {output}")
     click.echo(f"输出文件: {output_file}")
     click.echo(f"无头模式: {headless}")
@@ -110,6 +121,7 @@ def cli(vusers, duration, url, sampling_interval, headless, output, output_file,
             vusers=vusers,
             duration=duration,
             sampling_interval=sampling_interval,
+            timeout=timeout,
             headless=headless,
             trace_enabled=trace,
             verbose=verbose
@@ -141,7 +153,17 @@ def cli(vusers, duration, url, sampling_interval, headless, output, output_file,
         click.secho("测试结果摘要", fg='green')
         click.echo("=" * 60)
         click.echo(f"总采样数: {result['summary']['total_samples']}")
-        click.echo(f"成功率: {result['summary']['success_rate']:.2%}")
+        click.echo(f"  - 完全成功: {result['summary']['valid_samples']} ({result['summary']['success_rate']:.2%})")
+
+        # 显示部分成功和失败的样本
+        if result['summary']['partial_samples'] > 0:
+            click.secho(f"  - 部分成功: {result['summary']['partial_samples']} ({result['summary']['partial_success_rate']:.2%})", fg='yellow')
+
+        if result['summary']['failed_samples'] > 0:
+            click.secho(f"  - 完全失败: {result['summary']['failed_samples']} ({result['summary']['failure_rate']:.2%})", fg='red')
+
+        if result['summary']['reload_timeout_samples'] > 0:
+            click.secho(f"  - Reload 超时: {result['summary']['reload_timeout_samples']}", fg='yellow')
 
         for metric_name, stats in result['metrics'].items():
             click.echo(f"\n{metric_name}:")

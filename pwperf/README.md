@@ -95,12 +95,13 @@ pwperf run \
 
 ### 采集的指标
 
-1. **FCP (First Contentful Paint)**: 首次内容绘制
-2. **LCP (Largest Contentful Paint)**: 最大内容绘制
-3. **TTI (Time To Interactive)**: 可交互时间（简化算法）
-4. **DOMContentLoaded**: DOM 内容加载完成
-5. **Load**: 页面完全加载
-6. **JSHeap**: JavaScript 堆内存使用（仅 Chromium）
+1. **Response Time (端到端响应时间)**: 从页面刷新开始到网络空闲的完整时间，包含所有资源加载（XHR、JS、CSS、图片等）
+2. **FCP (First Contentful Paint)**: 首次内容绘制
+3. **LCP (Largest Contentful Paint)**: 最大内容绘制
+4. **TTI (Time To Interactive)**: 可交互时间（简化算法）
+5. **DOMContentLoaded**: DOM 内容加载完成
+6. **Load**: 页面完全加载
+7. **JSHeap**: JavaScript 堆内存使用（仅 Chromium）
 
 ### 统计值
 
@@ -117,6 +118,7 @@ pwperf run \
 当以下情况发生时，会触发告警：
 
 - 成功率 < 95%
+- 端到端响应时间 P90 > 8000ms
 - TTI P90 > 5000ms
 - FCP P90 > 3000ms
 - LCP P90 > 4000ms

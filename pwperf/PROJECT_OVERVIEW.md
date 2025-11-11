@@ -164,30 +164,37 @@ pwperf run -u 10 -d 60 --url https://example.com --verbose
 
 ## 📊 性能指标详解
 
-### 1. FCP (First Contentful Paint)
+### 1. Response Time (端到端响应时间) ⭐
+- **定义**: 从页面刷新开始到网络空闲（networkidle）的完整时间
+- **测量范围**: 包含所有资源加载（HTML、JS、CSS、图片、XHR 等）
+- **重要性**: **最能体现用户真实感知的页面加载时间**
+- **期望值**: < 5000ms (P90 < 8000ms)
+- **说明**: 这是在 Playwright 层面测量的端到端时间，比浏览器内部的 Performance API 更接近真实用户体验
+
+### 2. FCP (First Contentful Paint)
 - **定义**: 首次绘制任何文本、图像等内容的时刻
 - **重要性**: 用户感知页面加载速度的关键指标
 - **期望值**: < 1800ms
 
-### 2. LCP (Largest Contentful Paint)
+### 3. LCP (Largest Contentful Paint)
 - **定义**: 最大内容元素完成渲染的时间
 - **重要性**: Core Web Vitals 核心指标之一
 - **期望值**: < 2500ms
 
-### 3. TTI (Time To Interactive)
+### 4. TTI (Time To Interactive)
 - **定义**: 页面完全可交互的时间
 - **简化算法**: DOMContentLoaded + 1000ms
 - **期望值**: < 5000ms
 
-### 4. DOMContentLoaded
+### 5. DOMContentLoaded
 - **定义**: DOM 树构建完成，无需等待样式表、图像等
 - **重要性**: 页面结构准备就绪的时间点
 
-### 5. Load
+### 6. Load
 - **定义**: 页面完全加载（包含所有资源）
 - **重要性**: 页面加载完成的标志
 
-### 6. JSHeap
+### 7. JSHeap
 - **定义**: JavaScript 堆内存使用量
 - **单位**: 字节
 - **用途**: 检测内存泄漏

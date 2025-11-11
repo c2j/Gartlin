@@ -8,7 +8,7 @@ class StatsCalculator:
     """性能指标统计计算器"""
 
     # 需要统计的指标列表
-    METRICS = ['fcp', 'lcp', 'tti', 'domContentLoaded', 'load', 'jsHeap']
+    METRICS = ['response_time', 'fcp', 'lcp', 'tti', 'domContentLoaded', 'load', 'jsHeap']
 
     @classmethod
     def calculate(cls, samples: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -20,15 +20,39 @@ class StatsCalculator:
         Returns:
             包含所有统计值的字典
         """
-        # 过滤有效样本
-        valid_samples = [s for s in samples if s.get('success', False)]
+        # 分类样本
+        valid_samples = []  # 完全成功的样本
+        partial_samples = []  # 部分成功的样本
+        failed_samples = []  # 完全失败的样本
+        reload_timeout_samples = []  # reload 超时的样本
+
+        for s in samples:
+            validation = s.get('validation', {})
+
+            if validation.get('is_valid', False):
+                # 完全有效的样本
+                valid_samples.append(s)
+            elif validation.get('is_partial', False):
+                # 部分成功的样本
+                partial_samples.append(s)
+                if validation.get('has_reload_timeout', False):
+                    reload_timeout_samples.append(s)
+            else:
+                # 完全失败的样本
+                failed_samples.append(s)
+                if validation.get('has_reload_timeout', False):
+                    reload_timeout_samples.append(s)
 
         # 计算总览
         summary = {
             'total_samples': len(samples),
             'valid_samples': len(valid_samples),
-            'error_samples': len(samples) - len(valid_samples),
+            'partial_samples': len(partial_samples),
+            'failed_samples': len(failed_samples),
+            'reload_timeout_samples': len(reload_timeout_samples),
             'success_rate': len(valid_samples) / len(samples) if samples else 0,
+            'partial_success_rate': len(partial_samples) / len(samples) if samples else 0,
+            'failure_rate': len(failed_samples) / len(samples) if samples else 0,
             'test_start_time': samples[0]['timestamp'] if samples else 0,
             'test_end_time': samples[-1]['timestamp'] if samples else 0,
             'test_duration': samples[-1]['timestamp'] - samples[0]['timestamp'] if len(samples) > 1 else 0
@@ -100,8 +124,9 @@ class StatsCalculator:
         """检查性能阈值
 
         阈值设置：
-        - TTI P90 > 5000ms
         - 成功率 < 95%
+        - 端到端响应时间 P90 > 8000ms
+        - TTI P90 > 5000ms
         - FCP P90 > 3000ms
         - LCP P90 > 4000ms
 
@@ -117,6 +142,10 @@ class StatsCalculator:
         # 检查成功率
         if success_rate < 0.95:
             alerts.append(f"成功率过低: {success_rate:.2%} (阈值: 95%)")
+
+        # 检查端到端响应时间
+        if 'response_time' in metrics and metrics['response_time']['p90'] > 8000:
+            alerts.append(f"端到端响应时间 P90 过高: {metrics['response_time']['p90']:.2f}ms (阈值: 8000ms)")
 
         # 检查 TTI
         if 'tti' in metrics and metrics['tti']['p90'] > 5000:
@@ -143,6 +172,7 @@ class StatsCalculator:
             指标中文名
         """
         names = {
+            'response_time': '端到端响应时间 (E2E)',
             'fcp': '首次内容绘制 (FCP)',
             'lcp': '最大内容绘制 (LCP)',
             'tti': '可交互时间 (TTI)',
