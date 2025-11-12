@@ -62,7 +62,23 @@ from .runner import PerformanceRunner
     is_flag=True,
     help='详细日志输出'
 )
-def cli(vusers, duration, url, sampling_interval, timeout, headless, output, output_file, trace, verbose):
+@click.option(
+    '--no-tui',
+    is_flag=True,
+    help='禁用 TUI 实时显示'
+)
+@click.option(
+    '--fps',
+    type=int,
+    default=16,
+    help='TUI 渲染帧率（默认 16）'
+)
+@click.option(
+    '--disable-color',
+    is_flag=True,
+    help='禁用颜色输出'
+)
+def cli(vusers, duration, url, sampling_interval, timeout, headless, output, output_file, trace, verbose, no_tui, fps, disable_color):
     """Playwright 前端性能测试工具
 
     示例:
@@ -100,19 +116,23 @@ def cli(vusers, duration, url, sampling_interval, timeout, headless, output, out
         elif output == 'pdf':
             output_file = 'report.pdf'
 
+    # 检测是否启用 TUI
+    enable_tui = not no_tui and sys.stdout.isatty() and not verbose
+
     # 显示配置信息
-    click.echo("\n" + "=" * 60)
-    click.secho("Pwperf 性能测试启动", fg='green')
-    click.echo("=" * 60)
-    click.echo(f"URL: {url}")
-    click.echo(f"虚拟用户: {vusers}")
-    click.echo(f"测试时长: {duration} 秒")
-    click.echo(f"采样间隔: {sampling_interval} 秒")
-    click.echo(f"超时时间: {timeout} 秒")
-    click.echo(f"输出格式: {output}")
-    click.echo(f"输出文件: {output_file}")
-    click.echo(f"无头模式: {headless}")
-    click.echo("=" * 60 + "\n")
+    if not enable_tui:
+        click.echo("\n" + "=" * 60)
+        click.secho("Pwperf 性能测试启动", fg='green')
+        click.echo("=" * 60)
+        click.echo(f"URL: {url}")
+        click.echo(f"虚拟用户: {vusers}")
+        click.echo(f"测试时长: {duration} 秒")
+        click.echo(f"采样间隔: {sampling_interval} 秒")
+        click.echo(f"超时时间: {timeout} 秒")
+        click.echo(f"输出格式: {output}")
+        click.echo(f"输出文件: {output_file}")
+        click.echo(f"无头模式: {headless}")
+        click.echo("=" * 60 + "\n")
 
     try:
         # 执行测试
@@ -124,7 +144,10 @@ def cli(vusers, duration, url, sampling_interval, timeout, headless, output, out
             timeout=timeout,
             headless=headless,
             trace_enabled=trace,
-            verbose=verbose
+            verbose=verbose,
+            enable_tui=enable_tui,
+            tui_fps=fps,
+            disable_color=disable_color
         )
 
         result = runner.run()

@@ -8,7 +8,7 @@ class StatsCalculator:
     """性能指标统计计算器"""
 
     # 需要统计的指标列表
-    METRICS = ['response_time', 'fcp', 'lcp', 'tti', 'domContentLoaded', 'load', 'jsHeap']
+    METRICS = ['response_time', 'finish_time', 'server_response_time', 'network_time', 'fcp', 'lcp', 'tti', 'domContentLoaded', 'load', 'jsHeap']
 
     @classmethod
     def calculate(cls, samples: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -147,6 +147,10 @@ class StatsCalculator:
         if 'response_time' in metrics and metrics['response_time']['p90'] > 8000:
             alerts.append(f"端到端响应时间 P90 过高: {metrics['response_time']['p90']:.2f}ms (阈值: 8000ms)")
 
+        # 检查服务端响应时间
+        if 'server_response_time' in metrics and metrics['server_response_time']['p90'] > 3000:
+            alerts.append(f"服务端响应时间 P90 过高: {metrics['server_response_time']['p90']:.2f}ms (阈值: 3000ms)")
+
         # 检查 TTI
         if 'tti' in metrics and metrics['tti']['p90'] > 5000:
             alerts.append(f"TTI P90 过高: {metrics['tti']['p90']:.2f}ms (阈值: 5000ms)")
@@ -173,6 +177,9 @@ class StatsCalculator:
         """
         names = {
             'response_time': '端到端响应时间 (E2E)',
+            'finish_time': '资源加载完成时间 (Finish)',
+            'server_response_time': '服务端响应时间 (TTFB)',
+            'network_time': '网络请求时间 (Network)',
             'fcp': '首次内容绘制 (FCP)',
             'lcp': '最大内容绘制 (LCP)',
             'tti': '可交互时间 (TTI)',

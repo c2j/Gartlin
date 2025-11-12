@@ -31,9 +31,36 @@ class MetricCollector:
                     if (navigation) {
                         result.domContentLoaded = navigation.domContentLoadedEventEnd - navigation.fetchStart;
                         result.load = navigation.loadEventEnd - navigation.fetchStart;
+
+                        // 服务端响应时间 (TTFB - Time To First Byte)
+                        // responseStart - requestStart = 服务端处理时间
+                        result.server_response_time = navigation.responseStart - navigation.requestStart;
+
+                        // 完整的网络请求时间（包括 DNS、TCP、TLS、服务端处理、下载）
+                        // responseEnd - fetchStart = 从开始到 HTML 下载完成
+                        result.network_time = navigation.responseEnd - navigation.fetchStart;
                     }
 
-                    // 2. 采集 Paint 指标 (FCP, FP)
+                    // 2. 采集 Resource Timing - 计算 Finish time（对应 Chrome DevTools Network 面板的 Finish）
+                    const resources = performance.getEntriesByType('resource');
+                    let maxFinishTime = 0;
+
+                    for (const resource of resources) {
+                        const finishTime = resource.fetchStart + resource.duration;
+                        if (finishTime > maxFinishTime) {
+                            maxFinishTime = finishTime;
+                        }
+                    }
+
+                    // Finish time = 最后一个资源完成的时间（相对于 navigation.fetchStart）
+                    if (navigation && maxFinishTime > 0) {
+                        result.finish_time = maxFinishTime - navigation.fetchStart;
+                    } else if (navigation) {
+                        // 如果没有资源，使用 loadEventEnd
+                        result.finish_time = navigation.loadEventEnd - navigation.fetchStart;
+                    }
+
+                    // 3. 采集 Paint 指标 (FCP, FP)
                     const paintEntries = performance.getEntriesByType('paint');
                     const fcpEntry = paintEntries.find(p => p.name === 'first-contentful-paint');
                     const fpEntry = paintEntries.find(p => p.name === 'first-paint');
@@ -41,12 +68,12 @@ class MetricCollector:
                     if (fcpEntry) result.fcp = fcpEntry.startTime;
                     if (fpEntry) result.fp = fpEntry.startTime;
 
-                    // 3. 采集 JS Heap (仅 Chromium 支持)
+                    // 4. 采集 JS Heap (仅 Chromium 支持)
                     // 注意：在 Playwright 无头模式下 performance.memory 不可靠，总是返回 10000000
                     // 因此我们跳过此指标的采集
                     result.jsHeap = null;  // 在无头模式下不可用
 
-                    // 4. 采集 LCP (使用 PerformanceObserver)
+                    // 5. 采集 LCP (使用 PerformanceObserver)
                     const lcp = await new Promise((resolve) => {
                         let lcpValue = 0;
                         const observer = new PerformanceObserver((list) => {
@@ -66,7 +93,7 @@ class MetricCollector:
 
                     result.lcp = lcp;
 
-                    // 5. 估算 TTI (简化版本)
+                    // 6. 估算 TTI (简化版本)
                     // TTI 近似为 DOMContentLoaded + 1000ms
                     if (navigation) {
                         result.tti = result.domContentLoaded + 1000;

@@ -10,6 +10,7 @@ __pycache__/
 .venv/
 .claude/
 
+ws2/
 # Distribution / packaging
 .Python
 build/
