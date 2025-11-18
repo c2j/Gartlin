@@ -7,6 +7,8 @@ import { VUWorker } from './worker';
 import { calculateStats } from '../stats/calculator';
 import { logger } from '../utils/logger';
 import { sleep } from '../utils/helpers';
+import path from 'path';
+// const os = require('os');
 
 /**
  * Performance test runner
@@ -67,6 +69,8 @@ export class PerformanceRunner extends EventEmitter {
     }
   }
 
+  
+
   /**
    * Launch browser
    */
@@ -74,8 +78,19 @@ export class PerformanceRunner extends EventEmitter {
     this.log.info(`Launching ${this.config.browser || 'chromium'} browser`);
 
     const browserType = this.config.browser || 'chromium';
+    var executablePath = undefined;
+    if (process.platform === 'linux' && browserType == 'chromium' ) {
+      // 快照根目录 = path.dirname(process.argv0)
+      const snapRoot = path.dirname(process.argv0);
+      // 注意通配符：打包后目录名固定，可用 * 匹配版本号
+      executablePath =  path.join(
+        snapRoot,
+        '.local-browsers/chromium-1194/chrome-linux/chrome'
+      );
+    }
     const launchOptions = {
       headless: this.config.headless,
+      executablePath: executablePath,
     };
 
     switch (browserType) {

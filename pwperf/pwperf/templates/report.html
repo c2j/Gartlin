@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pwperf 性能测试报告</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .report-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 2rem;
+            margin-bottom: 2rem;
+        }
+        .metric-card {
+            background: white;
+            border-radius: 10px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            transition: transform 0.2s;
+        }
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+        .metric-name {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 1rem;
+        }
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #eee;
+        }
+        .stat-item:last-child {
+            border-bottom: none;
+        }
+        .stat-label {
+            color: #666;
+        }
+        .stat-value {
+            font-weight: bold;
+            color: #333;
+        }
+        .stat-value.good {
+            color: #28a745;
+        }
+        .stat-value.warning {
+            color: #ffc107;
+        }
+        .stat-value.danger {
+            color: #dc3545;
+        }
+        .summary-section {
+            background: white;
+            border-radius: 10px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .alert-warning {
+            background-color: #fff3cd;
+            border-color: #ffc107;
+            color: #856404;
+        }
+        .charts-section {
+            background: white;
+            border-radius: 10px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .success-rate {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin: 1rem 0;
+        }
+    </style>
+</head>
+<body>
+    <!-- 报告头部 -->
+    <div class="report-header">
+        <div class="container">
+            <h1 class="display-4 mb-3">Pwperf 性能测试报告</h1>
+            <p class="lead mb-0">生成时间: {{ timestamp }}</p>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- 测试配置 -->
+        <div class="summary-section">
+            <h2 class="h4 mb-3">测试配置</h2>
+            <div class="row">
+                <div class="col-md-6">
+                    <table class="table table-borderless">
+                        <tr>
+                            <td class="fw-bold">测试 URL:</td>
+                            <td>{{ result.config.url }}</td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold">虚拟用户数:</td>
+                            <td>{{ result.config.vusers }}</td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold">测试时长:</td>
+                            <td>{{ result.config.duration }} 秒</td>
+                        </tr>
+                    </table>
+                </div>
+                <div class="col-md-6">
+                    <table class="table table-borderless">
+                        <tr>
+                            <td class="fw-bold">采样间隔:</td>
+                            <td>{{ result.config.sampling_interval }} 秒</td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold">总采样数:</td>
+                            <td>{{ result.summary.total_samples }}</td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold">测试时长:</td>
+                            <td>{{ "%.2f"|format(result.summary.test_duration / 1000) }} 秒</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 成功率 -->
+        <div class="summary-section">
+            <h2 class="h4 mb-3">测试结果总览</h2>
+            <div class="row">
+                <div class="col-md-3">
+                    <div class="text-center">
+                        <div class="success-rate {% if result.summary.success_rate >= 0.98 %}text-success{% elif result.summary.success_rate >= 0.95 %}text-warning{% else %}text-danger{% endif %}">
+                            {{ "%.2f"|format(result.summary.success_rate * 100) }}%
+                        </div>
+                        <p class="text-muted">完全成功率</p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="text-center">
+                        <div class="display-6 text-success">{{ result.summary.valid_samples }}</div>
+                        <p class="text-muted">完全成功</p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="text-center">
+                        <div class="display-6 text-warning">{{ result.summary.partial_samples }}</div>
+                        <p class="text-muted">部分成功</p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="text-center">
+                        <div class="display-6 text-danger">{{ result.summary.failed_samples }}</div>
+                        <p class="text-muted">完全失败</p>
+                    </div>
+                </div>
+            </div>
+            {% if result.summary.reload_timeout_samples > 0 %}
+            <div class="row mt-3">
+                <div class="col-12">
+                    <div class="alert alert-warning" role="alert">
+                        <strong>⚠️ 注意:</strong> 有 {{ result.summary.reload_timeout_samples }} 个样本发生了 page.reload() 超时
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- 阈值告警 -->
+        {% if result.threshold_alerts %}
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            <strong>⚠ 阈值告警!</strong>
+            <ul class="mb-0">
+                {% for alert in result.threshold_alerts %}
+                <li>{{ alert }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <!-- 性能指标详细统计 -->
+        <div class="row">
+            {% for metric_name, stats in result.metrics.items() %}
+            {% if stats.count > 0 %}
+            <div class="col-lg-4 col-md-6">
+                <div class="metric-card">
+                    <div class="metric-name">{{ format_metric_name(metric_name) }}</div>
+
+                    <div class="stat-item">
+                        <span class="stat-label">样本数:</span>
+                        <span class="stat-value">{{ stats.count }}</span>
+                    </div>
+
+                    <div class="stat-item">
+                        <span class="stat-label">平均值:</span>
+                        <span class="stat-value">{{ "%.2f"|format(stats.mean) }} ms</span>
+                    </div>
+
+                    <div class="stat-item">
+                        <span class="stat-label">中位数:</span>
+                        <span class="stat-value">{{ "%.2f"|format(stats.median) }} ms</span>
+                    </div>
+
+                    <div class="stat-item">
+                        <span class="stat-label">P50:</span>
+                        <span class="stat-value good">{{ "%.2f"|format(stats.p50) }} ms</span>
+                    </div>
+
+                    <div class="stat-item">
+                        <span class="stat-label">P90:</span>
+                        <span class="stat-value {% if stats.p90 <= 3000 %}good{% elif stats.p90 <= 5000 %}warning{% else %}danger{% endif %}">{{ "%.2f"|format(stats.p90) }} ms</span>
+                    </div>
+
+                    <div class="stat-item">
+                        <span class="stat-label">P95:</span>
+                        <span class="stat-value">{{ "%.2f"|format(stats.p95) }} ms</span>
+                    </div>
+
+                    <div class="stat-item">
+                        <span class="stat-label">P99:</span>
+                        <span class="stat-value">{{ "%.2f"|format(stats.p99) }} ms</span>
+                    </div>
+
+                    <div class="stat-item">
+                        <span class="stat-label">最大值:</span>
+                        <span class="stat-value">{{ "%.2f"|format(stats.max) }} ms</span>
+                    </div>
+
+                    <div class="stat-item">
+                        <span class="stat-label">95% CI:</span>
+                        <span class="stat-value">{{ "%.2f"|format(stats.ci95_lower) }} - {{ "%.2f"|format(stats.ci95_upper) }} ms</span>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+
+        <!-- 趋势图 -->
+        {% if result.samples|length > 1 %}
+        <div class="charts-section">
+            <h2 class="h4 mb-3">性能指标趋势图</h2>
+            <div class="chart-container">
+                {{ charts|safe }}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 错误样本 -->
+        {% if result.samples|selectattr("success", "equalto", false)|list|length > 0 %}
+        <div class="summary-section">
+            <h2 class="h4 mb-3">错误样本明细</h2>
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>时间戳</th>
+                            <th>Worker ID</th>
+                            <th>错误信息</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sample in result.samples %}
+                        {% if not sample.success %}
+                        <tr>
+                            <td>{{ sample.timestamp }}</td>
+                            <td>{{ sample.worker_id }}</td>
+                            <td class="text-danger">{{ sample.error }}</td>
+                        </tr>
+                        {% endif %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 页脚 -->
+        <footer class="text-center text-muted py-4">
+            <p class="mb-0">由 <strong>Pwperf</strong> 生成 - Playwright 前端性能测试工具</p>
+            <p class="small">版本: 0.1.0 | 生成时间: {{ timestamp }}</p>
+        </footer>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

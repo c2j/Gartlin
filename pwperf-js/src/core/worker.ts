@@ -5,6 +5,7 @@ import { RequestResult } from '../types/result';
 import { MetricCollector } from './collector';
 import { logger } from '../utils/logger';
 import { sleep } from '../utils/helpers';
+import { DetailedResourceTiming, ResourceSummary } from '../types/metrics';
 
 /**
  * Virtual User Worker
@@ -131,6 +132,19 @@ export class VUWorker extends EventEmitter {
       }
     }
 
+    // Collect resource details if enabled
+    let resources: DetailedResourceTiming[] | undefined;
+    let resourceSummary: ResourceSummary | undefined;
+    if (success && this.shouldCollectResources()) {
+      try {
+        resources = await this.collectResourceDetails();
+        resourceSummary = this.calculateResourceSummary(resources);
+        this.log.debug(`Collected ${resources.length} resources`);
+      } catch (err) {
+        this.log.warn('Failed to collect resource details', err);
+      }
+    }
+
     return {
       timestamp: startTime,
       workerId: this.workerId,
@@ -140,6 +154,8 @@ export class VUWorker extends EventEmitter {
       error,
       errorStack,
       ...metrics,
+      resources,
+      resourceSummary,
     };
   }
 
@@ -205,6 +221,19 @@ export class VUWorker extends EventEmitter {
       }
     }
 
+    // Collect resource details if enabled
+    let resources: DetailedResourceTiming[] | undefined;
+    let resourceSummary: ResourceSummary | undefined;
+    if (success && this.shouldCollectResources()) {
+      try {
+        resources = await this.collectResourceDetails();
+        resourceSummary = this.calculateResourceSummary(resources);
+        this.log.debug(`Collected ${resources.length} resources`);
+      } catch (err) {
+        this.log.warn('Failed to collect resource details', err);
+      }
+    }
+
     return {
       timestamp: startTime,
       workerId: this.workerId,
@@ -214,6 +243,8 @@ export class VUWorker extends EventEmitter {
       error,
       errorStack,
       ...metrics,
+      resources,
+      resourceSummary,
     };
   }
 
@@ -260,6 +291,72 @@ export class VUWorker extends EventEmitter {
    */
   getId(): number {
     return this.workerId;
+  }
+
+  /**
+   * Check if should collect resource details for this request
+   */
+  private shouldCollectResources(): boolean {
+    if (!this.config.collectResourceDetails) {
+      return false;
+    }
+
+    const samplingRate = this.config.resourceSamplingRate || 1;
+    return this.requestCount % samplingRate === 0;
+  }
+
+  /**
+   * Collect detailed resource timing data
+   */
+  private async collectResourceDetails(): Promise<DetailedResourceTiming[]> {
+    const resources = await this.collector.collectDetailedResourceTiming();
+
+    // Filter by type if specified
+    if (this.config.resourceTypeFilter && this.config.resourceTypeFilter.length > 0) {
+      return resources.filter((r) => this.config.resourceTypeFilter!.includes(r.type));
+    }
+
+    // Set worker ID and timestamp
+    return resources.map((r) => ({
+      ...r,
+      workerId: this.workerId,
+      timestamp: Date.now(),
+    }));
+  }
+
+  /**
+   * Calculate resource summary statistics
+   */
+  private calculateResourceSummary(resources: DetailedResourceTiming[]): ResourceSummary {
+    const byType: Record<string, number> = {};
+    let totalTransferSize = 0;
+    let totalEncodedSize = 0;
+    let totalDecodedSize = 0;
+    let cachedCount = 0;
+
+    for (const resource of resources) {
+      // Count by type
+      byType[resource.type] = (byType[resource.type] || 0) + 1;
+
+      // Sum sizes
+      totalTransferSize += resource.transferSize;
+      totalEncodedSize += resource.encodedSize;
+      totalDecodedSize += resource.decodedSize;
+
+      // Count cached
+      if (resource.cached) {
+        cachedCount++;
+      }
+    }
+
+    return {
+      totalCount: resources.length,
+      totalTransferSize,
+      totalEncodedSize,
+      totalDecodedSize,
+      cachedCount,
+      byType,
+    };
   }
 }
 

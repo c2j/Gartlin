@@ -21,7 +21,8 @@ Pwperf V2.0 is a complete rewrite of the original Python-based performance testi
 - 🚀 **Multi-VU Testing**: Run tests with multiple virtual users (concurrent browsers)
 - 📊 **Comprehensive Metrics**: Collect TTFB, DCL, Load, Finish Time, FCP, LCP, TTI
 - 📈 **Real-time TUI**: Beautiful terminal UI with live charts and statistics
-- 📝 **Multiple Report Formats**: HTML, JSON, PDF reports
+- 📦 **Resource Details**: Collect detailed timing for all resources (CSS, JS, XHR, etc.)
+- 📁 **Multiple Export Formats**: JSON and CSV export for deep analysis
 - 🎯 **Performance Thresholds**: Set and validate performance SLAs
 
 ### Advanced Features (Coming Soon)
@@ -88,26 +89,64 @@ pwperf run --url https://example.com --vusers 5 --duration 60 --tui
 - 📊 Real-time statistics table (P50, P90, P95, Mean, Min, Max)
 - 📈 Response time distribution histogram
 - 📉 Requests per second time series chart
-- 📋 Recent requests table with detailed metrics
+- 📋 Total requests statistics (Min/Max/Avg for all metrics)
 - ⌨️ Keyboard shortcuts (q: quit, p: pause, r: resume, s: save snapshot)
 
-See [TUI_GUIDE.md](./TUI_GUIDE.md) for detailed documentation.
+See [docs/TUI_GUIDE.md](./docs/TUI_GUIDE.md) for detailed documentation.
+
+### Resource Details Collection
+
+Collect detailed timing information for all resources (CSS, JS, images, XHR, etc.):
+
+```bash
+# Basic resource collection
+pwperf run --url https://example.com --export-resources
+
+# With sampling rate (collect every 5th sample)
+pwperf run --url https://example.com \
+  --export-resources \
+  --resource-sampling-rate 5
+
+# Filter by resource type
+pwperf run --url https://example.com \
+  --export-resources \
+  --resource-types "script,css,xmlhttprequest"
+```
+
+**Resource Details Features:**
+- 📊 Complete timing breakdown (DNS, TCP, SSL, Wait, Download)
+- 📦 Size information (Transfer, Encoded, Decoded)
+- 🔍 Cache detection and compression ratio
+- 📁 Export to JSON and CSV formats
+- 🎯 Type filtering and sampling rate control
+
+**Exported Data:**
+- `{output}-resources.json` - Complete structured data
+- `{output}-page-metrics.csv` - Page-level metrics
+- `{output}-resource-details.csv` - Resource-level details
+
+See [docs/RESOURCE_DETAILS_USAGE.md](./docs/RESOURCE_DETAILS_USAGE.md) for detailed documentation.
 
 ### Command Line Options
 
 ```
-Options:
-  -u, --vusers <number>      Number of virtual users (default: 1)
-  -d, --duration <number>    Test duration in seconds (default: 60)
-  --url <url>                Target URL (required)
-  -i, --interval <number>    Sampling interval in seconds (default: 2)
-  --headless                 Run in headless mode (default: true)
-  --tui                      Enable TUI (Terminal User Interface) mode
-  -o, --output <file>        Output file path
-  --format <format>          Output format (html|json|pdf) (default: html)
-  --browser <browser>        Browser to use (chromium|firefox|webkit)
-  --viewport <size>          Viewport size (e.g., 1920x1080)
-  --debug                    Enable debug logging
+Basic Options:
+  -u, --vusers <number>              Number of virtual users (default: 1)
+  -d, --duration <number>            Test duration in seconds (default: 60)
+  --url <url>                        Target URL (required)
+  -i, --interval <number>            Sampling interval in seconds (default: 2)
+  --headless                         Run in headless mode (default: true)
+  --tui                              Enable TUI (Terminal User Interface) mode
+  -o, --output <file>                Output file path
+  --format <format>                  Output format (html|json|pdf) (default: html)
+  --browser <browser>                Browser to use (chromium|firefox|webkit)
+  --viewport <size>                  Viewport size (e.g., 1920x1080)
+  --debug                            Enable debug logging
+
+Resource Collection Options:
+  --export-resources                 Collect and export detailed resource timing data
+  --resource-sampling-rate <number>  Resource collection sampling rate (default: 1)
+  --resource-types <types>           Filter resources by type (comma-separated)
 ```
 
 ## 📊 Metrics Collected

@@ -14,6 +14,8 @@ def simulate_load_test():
     # 创建并启动 TUI 渲染器
     renderer = TUIRenderer(
         result_queue=result_queue,
+        url="https://example.com",
+        vusers=3,
         total_requests=None,
         duration=30,  # 30 秒测试
         fps=16,

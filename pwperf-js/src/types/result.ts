@@ -1,5 +1,5 @@
 import { TestConfig } from './config';
-import { MetricsStats } from './metrics';
+import { MetricsStats, DetailedResourceTiming, ResourceSummary } from './metrics';
 
 /**
  * Single request result
@@ -58,6 +58,12 @@ export interface RequestResult {
 
   /** Error stack trace */
   errorStack?: string;
+
+  /** Detailed resource timing data (optional, only collected if enabled) */
+  resources?: DetailedResourceTiming[];
+
+  /** Resource summary statistics (optional, only collected if enabled) */
+  resourceSummary?: ResourceSummary;
 }
 
 /**

@@ -15,12 +15,12 @@ ws2/
 .Python
 build/
 develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
+**/dist/
+**/downloads/
+**/eggs/
+**/.eggs/
+**/lib/
+**/lib64/
 parts/
 sdist/
 var/
@@ -167,13 +167,33 @@ cython_debug/
 # Generated reports
 report.html
 report.pdf
-metrics.json
-*.html
-*.json
-*.pdf
 examples_report.html
+
+# Test results and metrics
+metrics.json
 final_test.json
 test_results.json
+**/test-results.json
+**/metrics-*.json
+
+# pwperf snapshots and outputs
+pwperf-snapshot-*.json
+**/pwperf-snapshot-*.json
+
+# pwperf resource exports
+pwperf-resources-*.json
+pwperf-resources-*.csv
+**/pwperf-resources-*.json
+**/pwperf-resources-*.csv
+
+# pwperf test outputs
+pwperf/test-output/
+pwperf-js/test-output/
+
+# Generated HTML/PDF reports (but keep templates)
+**/report-*.html
+**/report-*.pdf
+!**/templates/**/*.html
 
 # Temporary files
 *.tmp

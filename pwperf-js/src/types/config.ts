@@ -72,6 +72,15 @@ export interface TestConfig {
 
   /** Performance thresholds */
   thresholds?: PerformanceThresholds;
+
+  /** Collect detailed resource timing data */
+  collectResourceDetails?: boolean;
+
+  /** Resource collection sampling rate (1 = every sample, 5 = every 5th sample) */
+  resourceSamplingRate?: number;
+
+  /** Filter resources by type (if not specified, collect all) */
+  resourceTypeFilter?: string[];
 }
 
 /**
@@ -133,5 +142,7 @@ export const DEFAULT_CONFIG: Partial<TestConfig> = {
   outputFormat: 'html',
   useTUI: true,
   browser: 'chromium',
+  collectResourceDetails: false,
+  resourceSamplingRate: 1,
 };
 

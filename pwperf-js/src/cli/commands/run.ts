@@ -4,7 +4,9 @@ import { TUIRenderer } from '../../tui/renderer';
 import { validateConfig } from '../../utils/validator';
 import { logger, LogLevel } from '../../utils/logger';
 import { formatDuration } from '../../utils/helpers';
+import { ResourceExporter } from '../../reporters/resource-exporter';
 import chalk from 'chalk';
+import * as fs from 'fs';
 
 /**
  * Run command options
@@ -24,6 +26,9 @@ interface RunOptions {
   viewport?: string;
   userAgent?: string;
   debug?: boolean;
+  exportResources?: boolean;
+  resourceSamplingRate?: string;
+  resourceTypes?: string;
 }
 
 /**
@@ -68,6 +73,11 @@ export async function runCommand(options: RunOptions): Promise<void> {
 
       // Display results
       displayResults(result);
+
+      // Export resource details if enabled
+      if (config.collectResourceDetails) {
+        exportResourceDetails(result, config);
+      }
 
       // Save results if output specified
       if (config.outputFile) {
@@ -116,6 +126,19 @@ function parseConfig(options: RunOptions): TestConfig {
     config.userAgent = options.userAgent;
   }
 
+  // Resource collection options
+  if (options.exportResources) {
+    config.collectResourceDetails = true;
+  }
+
+  if (options.resourceSamplingRate) {
+    config.resourceSamplingRate = parseInt(options.resourceSamplingRate, 10);
+  }
+
+  if (options.resourceTypes) {
+    config.resourceTypeFilter = options.resourceTypes.split(',').map((t) => t.trim());
+  }
+
   return config;
 }
 
@@ -144,6 +167,11 @@ async function runWithTUI(runner: PerformanceRunner, config: TestConfig, origina
   // Display summary after TUI exits
   if (result) {
     displayResults(result);
+
+    // Export resource details if enabled
+    if (config.collectResourceDetails) {
+      exportResourceDetails(result, config);
+    }
 
     // Save results if output specified
     if (config.outputFile) {
@@ -270,6 +298,59 @@ function displayResults(result: any): void {
     logger.info(`  Mean:             ${chalk.cyan(result.metrics.lcp.mean.toFixed(2))}ms`);
     logger.info(`  P95:              ${chalk.yellow(result.metrics.lcp.p95.toFixed(2))}ms`);
     logger.info('');
+  }
+}
+
+/**
+ * Export resource details to files
+ */
+function exportResourceDetails(result: any, config: TestConfig): void {
+  const exporter = new ResourceExporter();
+
+  // Count samples with resources
+  const samplesWithResources = result.samples.filter((s: any) => s.resources && s.resources.length > 0);
+
+  if (samplesWithResources.length === 0) {
+    logger.warn('No resource details collected. Use --export-resources to enable resource collection.');
+    return;
+  }
+
+  logger.info('');
+  logger.info(chalk.bold('Resource Details Export:'));
+  logger.info(`  Samples with resources: ${chalk.cyan(samplesWithResources.length)}`);
+
+  // Determine output format and file path
+  const outputFormat = config.outputFormat || 'json';
+  const baseFileName = config.outputFile
+    ? config.outputFile.replace(/\.[^.]+$/, '')
+    : `pwperf-resources-${Date.now()}`;
+
+  try {
+    if (outputFormat === 'json' || !config.outputFile) {
+      // Export to JSON
+      const jsonFile = `${baseFileName}-resources.json`;
+      const jsonData = exporter.exportToJSON(result, true);
+      fs.writeFileSync(jsonFile, jsonData, 'utf-8');
+      logger.info(`  JSON exported:          ${chalk.green(jsonFile)}`);
+    }
+
+    // Always export CSV for resource details (most useful format)
+    {
+      // Export to CSV
+      const { pageMetrics, resourceDetails } = exporter.exportToCSV(result);
+
+      const pageMetricsFile = `${baseFileName}-page-metrics.csv`;
+      fs.writeFileSync(pageMetricsFile, pageMetrics, 'utf-8');
+      logger.info(`  Page metrics CSV:       ${chalk.green(pageMetricsFile)}`);
+
+      const resourceDetailsFile = `${baseFileName}-resource-details.csv`;
+      fs.writeFileSync(resourceDetailsFile, resourceDetails, 'utf-8');
+      logger.info(`  Resource details CSV:   ${chalk.green(resourceDetailsFile)}`);
+    }
+
+    logger.info('');
+  } catch (error) {
+    logger.error('Failed to export resource details', error);
   }
 }
 

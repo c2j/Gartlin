@@ -5,7 +5,7 @@ from collections import Counter, deque
 from typing import List, Dict, Tuple, Union, Optional
 from enum import Enum
 
-from .models import RequestResult, ErrorResult, WindowStats, ErrorType
+from .models import RequestResult, ErrorResult, WindowStats, TotalStats, ErrorType
 
 
 class TimeScale(Enum):
@@ -54,38 +54,69 @@ class TUIAggregator:
         # 错误分布（全局累计）
         self.errors: Counter = Counter()
         
-        # 时间序列数据（32 个桶）
-        self.timeseries_buckets: List[int] = [0] * 32
-        
-        # 响应时间直方图桶（6 个桶）
-        self.histogram_buckets: List[int] = [0] * 6
+        # 时间序列数据（60 个桶，每秒 1 个，Last 60s）
+        self.timeseries_buckets: List[int] = [0] * 60
+
+        # 响应时间直方图桶（8 个桶，动态计算）
+        self.histogram_buckets: List[int] = [0] * 8
         
         # 测试开始时间
         self.start_time = time.time()
     
     def add_result(self, result: Union[RequestResult, ErrorResult]) -> None:
         """添加一个结果
-        
+
         Args:
             result: 请求结果或错误结果
         """
         self.all_results.append(result)
-        
+
         if isinstance(result, RequestResult):
             # 更新状态码分布
             if result.status_code:
                 self.status_codes[result.status_code] += 1
-            
+
             # 更新时间序列
             self._update_timeseries(result)
-            
+
             # 更新直方图
             if result.success:
                 self._update_histogram(result)
-        
+
         elif isinstance(result, ErrorResult):
             # 更新错误分布
             self.errors[result.error_type.value] += 1
+
+    def _calculate_percentiles(self, values: List[float]) -> Dict[str, float]:
+        """计算百分位数统计
+
+        Args:
+            values: 数值列表
+
+        Returns:
+            包含 p50, p90, p95, mean, min, max 的字典
+        """
+        if not values:
+            return {
+                'p50': 0.0,
+                'p90': 0.0,
+                'p95': 0.0,
+                'mean': 0.0,
+                'min': 0.0,
+                'max': 0.0
+            }
+
+        sorted_values = sorted(values)
+        n = len(sorted_values)
+
+        return {
+            'p50': sorted_values[int(n * 0.5)] if n > 1 else sorted_values[0],
+            'p90': sorted_values[int(n * 0.9)] if n > 1 else sorted_values[0],
+            'p95': sorted_values[int(n * 0.95)] if n > 1 else sorted_values[0],
+            'mean': statistics.mean(values),
+            'min': min(values),
+            'max': max(values)
+        }
     
     def get_window_stats(self) -> WindowStats:
         """获取时间窗口统计
@@ -153,16 +184,23 @@ class TUIAggregator:
         # RPS 计算
         window_duration = self.timescale.seconds
         rps = total_count / window_duration if window_duration > 0 else 0.0
-        
-        # 其他指标平均值（转换为秒）
+
+        # TTFB 统计（转换为秒）
+        ttfb_values = [r.server_response_time / 1000 for r in success_results if r.server_response_time and r.server_response_time > 0]
+        ttfb_stats = self._calculate_percentiles(ttfb_values)
+
+        # FCP 统计（转换为秒）
         fcp_values = [r.fcp / 1000 for r in success_results if r.fcp and r.fcp > 0]
+        fcp_stats = self._calculate_percentiles(fcp_values)
+
+        # LCP 统计（转换为秒）
         lcp_values = [r.lcp / 1000 for r in success_results if r.lcp and r.lcp > 0]
+        lcp_stats = self._calculate_percentiles(lcp_values)
+
+        # TTI 统计（转换为秒）
         tti_values = [r.tti / 1000 for r in success_results if r.tti and r.tti > 0]
-        
-        fcp_avg = statistics.mean(fcp_values) if fcp_values else 0.0
-        lcp_avg = statistics.mean(lcp_values) if lcp_values else 0.0
-        tti_avg = statistics.mean(tti_values) if tti_values else 0.0
-        
+        tti_stats = self._calculate_percentiles(tti_values)
+
         return WindowStats(
             requests=total_count,
             success_count=success_count,
@@ -177,9 +215,38 @@ class TUIAggregator:
             p99=p99,
             total_bytes=total_bytes,
             rps=rps,
-            fcp_avg=fcp_avg,
-            lcp_avg=lcp_avg,
-            tti_avg=tti_avg
+            # TTFB 统计
+            ttfb_p50=ttfb_stats['p50'],
+            ttfb_p90=ttfb_stats['p90'],
+            ttfb_p95=ttfb_stats['p95'],
+            ttfb_mean=ttfb_stats['mean'],
+            ttfb_min=ttfb_stats['min'],
+            ttfb_max=ttfb_stats['max'],
+            # FCP 统计
+            fcp_p50=fcp_stats['p50'],
+            fcp_p90=fcp_stats['p90'],
+            fcp_p95=fcp_stats['p95'],
+            fcp_mean=fcp_stats['mean'],
+            fcp_min=fcp_stats['min'],
+            fcp_max=fcp_stats['max'],
+            # LCP 统计
+            lcp_p50=lcp_stats['p50'],
+            lcp_p90=lcp_stats['p90'],
+            lcp_p95=lcp_stats['p95'],
+            lcp_mean=lcp_stats['mean'],
+            lcp_min=lcp_stats['min'],
+            lcp_max=lcp_stats['max'],
+            # TTI 统计
+            tti_p50=tti_stats['p50'],
+            tti_p90=tti_stats['p90'],
+            tti_p95=tti_stats['p95'],
+            tti_mean=tti_stats['mean'],
+            tti_min=tti_stats['min'],
+            tti_max=tti_stats['max'],
+            # 保留旧字段以兼容
+            fcp_avg=fcp_stats['mean'],
+            lcp_avg=lcp_stats['mean'],
+            tti_avg=tti_stats['mean']
         )
     
     def get_status_distribution(self) -> List[Tuple[int, int, float]]:
@@ -260,28 +327,80 @@ class TUIAggregator:
         return result
     
     def get_timeseries_data(self) -> List[int]:
-        """获取时间序列数据（32 个桶）
-        
+        """获取时间序列数据（60 个桶，每秒 1 个，Last 60s）
+
         Returns:
-            32 个桶的请求数列表
+            60 个桶的请求数列表（req/s）
         """
-        return self.timeseries_buckets.copy()
+        # 重新计算 Last 60s 的数据
+        now = time.time()
+        buckets = [0] * 60
+
+        # 遍历所有结果，统计每秒的请求数
+        for result in self.all_results:
+            if isinstance(result, RequestResult):
+                timestamp = result.timestamp / 1000  # 转换为秒
+                elapsed = now - timestamp
+
+                # 只统计 Last 60s 的数据
+                if 0 <= elapsed < 60:
+                    bucket_index = int(elapsed)
+                    buckets[59 - bucket_index] += 1  # 反转顺序，最新的在右边
+
+        return buckets
     
     def get_histogram_data(self) -> List[Tuple[str, int]]:
-        """获取响应时间直方图数据
-        
+        """获取响应时间直方图数据（动态 8 个桶，参考 pwperf-js）
+
         Returns:
             [(时间范围, 数量), ...]
         """
-        labels = [
-            "0-50ms",
-            "50-100ms",
-            "100-200ms",
-            "200-500ms",
-            "500ms-1s",
-            "1s+"
+        # 获取时间窗口内的成功请求
+        if self.all_results:
+            latest_timestamp_ms = max(
+                r.timestamp for r in self.all_results
+                if isinstance(r, RequestResult)
+            )
+            now = latest_timestamp_ms / 1000
+        else:
+            now = time.time()
+
+        window_start = now - self.timescale.seconds
+
+        window_results = [
+            r for r in self.all_results
+            if isinstance(r, RequestResult)
+            and r.success
+            and r.timestamp / 1000 >= window_start
         ]
-        return list(zip(labels, self.histogram_buckets))
+
+        if not window_results:
+            return [("No data", 0)] * 8
+
+        # 获取响应时间（毫秒）
+        response_times = [r.response_time for r in window_results]
+        min_time = min(response_times)
+        max_time = max(response_times)
+        range_time = max_time - min_time
+
+        # 创建 8 个桶
+        bucket_count = 8
+        bucket_size = range_time / bucket_count if range_time > 0 else 1
+        buckets: List[int] = [0] * bucket_count
+        labels: List[str] = []
+
+        # 创建标签
+        for i in range(bucket_count):
+            start = min_time + i * bucket_size
+            end = min_time + (i + 1) * bucket_size
+            labels.append(f"{start:.0f}-{end:.0f}ms")
+
+        # 填充桶
+        for rt in response_times:
+            bucket_index = min(int((rt - min_time) / bucket_size), bucket_count - 1)
+            buckets[bucket_index] += 1
+
+        return list(zip(labels, buckets))
     
     def zoom_in(self) -> bool:
         """缩小时间尺度（放大）
@@ -431,4 +550,121 @@ class TUIAggregator:
                     else:
                         idx = 5
                     self.histogram_buckets[idx] += 1
+
+    def get_total_stats(self) -> TotalStats:
+        """获取总体统计（整个测试期间的 Min/Max/Avg）
+
+        Returns:
+            TotalStats 对象
+        """
+        # 过滤成功的请求结果
+        success_results = [
+            r for r in self.all_results
+            if isinstance(r, RequestResult) and r.success
+        ]
+
+        if not success_results:
+            return TotalStats()
+
+        # Response Time (毫秒 -> 秒)
+        response_times = [r.response_time / 1000 for r in success_results]
+        response_time_min = min(response_times)
+        response_time_max = max(response_times)
+        response_time_avg = statistics.mean(response_times)
+
+        # Server Response Time (TTFB)
+        server_response_values = [
+            r.server_response_time / 1000 for r in success_results
+            if r.server_response_time and r.server_response_time > 0
+        ]
+        if server_response_values:
+            server_response_min = min(server_response_values)
+            server_response_max = max(server_response_values)
+            server_response_avg = statistics.mean(server_response_values)
+        else:
+            server_response_min = server_response_max = server_response_avg = 0.0
+
+        # DOM Content Loaded
+        dom_content_loaded_values = [
+            r.dom_content_loaded / 1000 for r in success_results
+            if r.dom_content_loaded and r.dom_content_loaded > 0
+        ]
+        if dom_content_loaded_values:
+            dom_content_loaded_min = min(dom_content_loaded_values)
+            dom_content_loaded_max = max(dom_content_loaded_values)
+            dom_content_loaded_avg = statistics.mean(dom_content_loaded_values)
+        else:
+            dom_content_loaded_min = dom_content_loaded_max = dom_content_loaded_avg = 0.0
+
+        # Load
+        load_values = [
+            r.load / 1000 for r in success_results
+            if r.load and r.load > 0
+        ]
+        if load_values:
+            load_min = min(load_values)
+            load_max = max(load_values)
+            load_avg = statistics.mean(load_values)
+        else:
+            load_min = load_max = load_avg = 0.0
+
+        # FCP
+        fcp_values = [
+            r.fcp / 1000 for r in success_results
+            if r.fcp and r.fcp > 0
+        ]
+        if fcp_values:
+            fcp_min = min(fcp_values)
+            fcp_max = max(fcp_values)
+            fcp_avg = statistics.mean(fcp_values)
+        else:
+            fcp_min = fcp_max = fcp_avg = 0.0
+
+        # LCP
+        lcp_values = [
+            r.lcp / 1000 for r in success_results
+            if r.lcp and r.lcp > 0
+        ]
+        if lcp_values:
+            lcp_min = min(lcp_values)
+            lcp_max = max(lcp_values)
+            lcp_avg = statistics.mean(lcp_values)
+        else:
+            lcp_min = lcp_max = lcp_avg = 0.0
+
+        # TTI
+        tti_values = [
+            r.tti / 1000 for r in success_results
+            if r.tti and r.tti > 0
+        ]
+        if tti_values:
+            tti_min = min(tti_values)
+            tti_max = max(tti_values)
+            tti_avg = statistics.mean(tti_values)
+        else:
+            tti_min = tti_max = tti_avg = 0.0
+
+        return TotalStats(
+            response_time_min=response_time_min,
+            response_time_max=response_time_max,
+            response_time_avg=response_time_avg,
+            server_response_min=server_response_min,
+            server_response_max=server_response_max,
+            server_response_avg=server_response_avg,
+            dom_content_loaded_min=dom_content_loaded_min,
+            dom_content_loaded_max=dom_content_loaded_max,
+            dom_content_loaded_avg=dom_content_loaded_avg,
+            load_min=load_min,
+            load_max=load_max,
+            load_avg=load_avg,
+            fcp_min=fcp_min,
+            fcp_max=fcp_max,
+            fcp_avg=fcp_avg,
+            lcp_min=lcp_min,
+            lcp_max=lcp_max,
+            lcp_avg=lcp_avg,
+            tti_min=tti_min,
+            tti_max=tti_max,
+            tti_avg=tti_avg
+        )
 

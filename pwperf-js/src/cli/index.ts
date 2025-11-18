@@ -30,6 +30,9 @@ program
   .option('--viewport <size>', 'Viewport size (e.g., 1920x1080)')
   .option('--user-agent <ua>', 'Custom user agent')
   .option('--debug', 'Enable debug logging')
+  .option('--export-resources', 'Collect and export detailed resource timing data')
+  .option('--resource-sampling-rate <number>', 'Resource collection sampling rate (1 = every sample)', '1')
+  .option('--resource-types <types>', 'Filter resources by type (comma-separated: script,css,img,xhr,fetch)')
   .action(runCommand);
 
 // Report command (placeholder for future)

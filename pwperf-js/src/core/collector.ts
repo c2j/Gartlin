@@ -4,6 +4,7 @@ import {
   NavigationTiming,
   ResourceTiming,
   PaintTiming,
+  DetailedResourceTiming,
 } from '../types/metrics';
 import { logger } from '../utils/logger';
 
@@ -90,6 +91,63 @@ export class MetricCollector {
           duration: resource.duration,
           transferSize: resource.transferSize,
           initiatorType: resource.initiatorType,
+        };
+      });
+    });
+  }
+
+  /**
+   * Collect detailed resource timing data
+   * Includes comprehensive timing breakdown and size information
+   */
+  async collectDetailedResourceTiming(): Promise<DetailedResourceTiming[]> {
+    return await this.page.evaluate(() => {
+      return performance.getEntriesByType('resource').map((entry) => {
+        const r = entry as any; // PerformanceResourceTiming
+
+        // Calculate timing breakdown
+        const dnsTime = r.domainLookupEnd - r.domainLookupStart;
+        const tcpTime = r.connectEnd - r.connectStart;
+        const sslTime = r.secureConnectionStart > 0 ? r.connectEnd - r.secureConnectionStart : 0;
+        const waitTime = r.responseStart - r.requestStart;
+        const downloadTime = r.responseEnd - r.responseStart;
+
+        // Calculate compression ratio
+        const compression = r.decodedBodySize > 0 ? r.encodedBodySize / r.decodedBodySize : 0;
+
+        // Determine if cached (transferSize === 0 means from cache)
+        const cached = r.transferSize === 0 && r.decodedBodySize > 0;
+
+        return {
+          // Basic information
+          url: r.name,
+          type: r.initiatorType || 'other',
+          protocol: r.nextHopProtocol || 'unknown',
+
+          // Timing information
+          startTime: r.fetchStart,
+          endTime: r.responseEnd,
+          duration: r.duration,
+
+          // Timing breakdown
+          dnsTime: dnsTime >= 0 ? dnsTime : 0,
+          tcpTime: tcpTime >= 0 ? tcpTime : 0,
+          sslTime: sslTime >= 0 ? sslTime : 0,
+          waitTime: waitTime >= 0 ? waitTime : 0,
+          downloadTime: downloadTime >= 0 ? downloadTime : 0,
+
+          // Size information
+          transferSize: r.transferSize || 0,
+          encodedSize: r.encodedBodySize || 0,
+          decodedSize: r.decodedBodySize || 0,
+
+          // Status
+          cached,
+          compression: compression >= 0 ? compression : 0,
+
+          // Metadata (will be set by caller)
+          timestamp: Date.now(),
+          workerId: 0,
         };
       });
     });

@@ -51,7 +51,7 @@ export interface NavigationTiming {
 }
 
 /**
- * Resource timing data
+ * Resource timing data (basic)
  */
 export interface ResourceTiming {
   name: string;
@@ -60,6 +60,95 @@ export interface ResourceTiming {
   transferSize: number;
   initiatorType?: string;
   responseStatus?: number;
+}
+
+/**
+ * Detailed resource timing information
+ * Contains comprehensive timing breakdown and size information
+ */
+export interface DetailedResourceTiming {
+  // Basic information
+  /** Resource URL */
+  url: string;
+
+  /** Resource type (script, css, img, xmlhttprequest, fetch, etc.) */
+  type: string;
+
+  /** Protocol (http/1.1, h2, h3, etc.) */
+  protocol: string;
+
+  // Timing information (milliseconds, relative to navigation start)
+  /** Start time */
+  startTime: number;
+
+  /** End time (when response completed) */
+  endTime: number;
+
+  /** Total duration */
+  duration: number;
+
+  // Timing breakdown
+  /** DNS lookup time */
+  dnsTime: number;
+
+  /** TCP connection time */
+  tcpTime: number;
+
+  /** SSL handshake time */
+  sslTime: number;
+
+  /** Wait time (TTFB - Time to First Byte) */
+  waitTime: number;
+
+  /** Download time */
+  downloadTime: number;
+
+  // Size information (bytes)
+  /** Transfer size (including HTTP headers) */
+  transferSize: number;
+
+  /** Encoded body size (compressed) */
+  encodedSize: number;
+
+  /** Decoded body size (uncompressed) */
+  decodedSize: number;
+
+  // Status
+  /** Whether loaded from cache */
+  cached: boolean;
+
+  /** Compression ratio (encodedSize / decodedSize) */
+  compression: number;
+
+  // Metadata
+  /** Sample timestamp */
+  timestamp: number;
+
+  /** Worker ID that collected this resource */
+  workerId: number;
+}
+
+/**
+ * Resource summary statistics
+ */
+export interface ResourceSummary {
+  /** Total number of resources */
+  totalCount: number;
+
+  /** Total transfer size (bytes) */
+  totalTransferSize: number;
+
+  /** Total encoded size (bytes) */
+  totalEncodedSize: number;
+
+  /** Total decoded size (bytes) */
+  totalDecodedSize: number;
+
+  /** Number of cached resources */
+  cachedCount: number;
+
+  /** Resources grouped by type */
+  byType: Record<string, number>;
 }
 
 /**

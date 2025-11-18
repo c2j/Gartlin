@@ -400,6 +400,8 @@ class PerformanceRunner:
         # 创建并启动 TUI 渲染器
         renderer = TUIRenderer(
             result_queue=result_queue,
+            url=self.url,
+            vusers=self.vusers,
             total_requests=None,
             duration=self.duration,
             fps=self.tui_fps,
